@@ -1,0 +1,90 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>精臣 B21 標籤列印測試</title>
+<script src="https://unpkg.com/@mmote/niimbluelib/dist/umd/niimbluelib.min.js"></script>
+<style>
+*{box-sizing:border-box}body{font-family:"PingFang TC","Noto Sans TC",sans-serif;background:#F6EFE0;color:#142020;margin:0;padding:14px}
+main{max-width:640px;margin:auto}h1{color:#203733;font-size:22px;margin:6px 0}
+.card{background:#FFFDF6;border:2px solid #203733;border-radius:16px;padding:16px;margin:12px 0}
+label{display:block;font-weight:700;font-size:14px;margin:10px 0 4px}
+input,select{width:100%;padding:11px;border:1px solid #E3DCC8;border-radius:9px;font-size:16px;background:#fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+canvas{width:100%;border:2px dashed #203733;border-radius:8px;background:#fff}
+button{background:#203733;color:#F6EFE0;border:0;border-radius:99px;padding:14px 22px;font-size:16px;font-weight:700;cursor:pointer;margin:6px 6px 0 0}
+button:disabled{opacity:.4}button.red{background:#D93A2B}
+#log{background:#142020;color:#bfe3c8;border-radius:10px;padding:12px;font-size:12px;height:150px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.dot{display:inline-block;width:12px;height:12px;border-radius:99px;background:#D93A2B;vertical-align:middle}
+.dot.on{background:#5E8C5A}.note{font-size:13px;color:#6B7A72;line-height:1.7}
+</style></head><body><main>
+<h1><span class="dot" id="dot"></span> 精臣 B21 標籤列印</h1>
+<p class="note">用 Bluefy 開啟本頁（HTTPS），按連線選 B21。標籤內容改好後按列印，預覽即實際點陣。</p>
+<div class="card">
+<button id="connectBtn" onclick="connectPrinter()">連線 B21</button>
+<button id="printBtn" class="red" onclick="printLabel()" disabled>列印標籤</button>
+<label>標籤尺寸</label><select id="size" onchange="draw()">
+<option value="400x240">50 × 30 mm（常用）</option>
+<option value="320x240">40 × 30 mm</option>
+<option value="400x560">50 × 70 mm</option>
+<option value="400x120">50 × 15 mm</option>
+</select>
+<div class="row"><div><label>站別／客戶</label><input id="f1" value="三峽站 王小明" oninput="draw()"></div>
+<div><label>日期</label><input id="f2" oninput="draw()"></div></div>
+<div class="row"><div><label>品項</label><input id="f3" value="大羊奶 950g" oninput="draw()"></div>
+<div><label>數量</label><input id="f4" value="× 2" oninput="draw()"></div></div>
+<label>濃度（1–5）</label><select id="density"><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+<label>份數</label><input id="qty" type="number" value="1" min="1" max="50">
+</div>
+<div class="card"><label>預覽</label><canvas id="cv" width="400" height="240"></canvas></div>
+<div class="card"><label>連線紀錄（失敗請截圖給我）</label><div id="log"></div></div>
+</main>
+<script>
+let client=null;
+const logEl=document.getElementById('log');
+function log(t){logEl.textContent+=t+'\n';logEl.scrollTop=logEl.scrollHeight;}
+document.getElementById('f2').value=new Date().toISOString().slice(0,10).replaceAll('-','/');
+function draw(){
+ const [w,h]=document.getElementById('size').value.split('x').map(Number);
+ const cv=document.getElementById('cv');cv.width=w;cv.height=h;
+ const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,w,h);c.fillStyle='#000';c.strokeStyle='#000';
+ c.lineWidth=4;c.strokeRect(4,4,w-8,h-8);
+ const f1=f1v(),f2=document.getElementById('f2').value,f3=document.getElementById('f3').value,f4=document.getElementById('f4').value;
+ c.textAlign='right';c.font='bold '+Math.round(h*0.16)+'px sans-serif';c.fillText(f2,w-14,h*0.24);
+ c.textAlign='left';c.font='bold '+Math.round(h*0.17)+'px sans-serif';c.fillText(f1,14,h*0.26);
+ c.beginPath();c.moveTo(10,h*0.34);c.lineTo(w-10,h*0.34);c.lineWidth=3;c.stroke();
+ c.font='bold '+Math.round(h*0.20)+'px sans-serif';c.fillText(f3,14,h*0.62);
+ c.strokeRect(12,h*0.70,w*0.42,h*0.24);
+ c.font='bold '+Math.round(h*0.19)+'px sans-serif';c.fillText('數量 '+f4,22,h*0.88);
+ c.textAlign='right';c.font=Math.round(h*0.11)+'px sans-serif';c.fillText('五寮尖山羊乳',w-14,h*0.88);
+}
+function f1v(){return document.getElementById('f1').value;}
+async function connectPrinter(){
+ try{
+  if(typeof niimbluelib==='undefined'){log('函式庫載入失敗，檢查網路後重新整理');return;}
+  if(!niimbluelib.NiimbotBluetoothClient.isAvailable()){log('此瀏覽器不支援 Web Bluetooth，請用 Bluefy 開啟');return;}
+  client=new niimbluelib.NiimbotBluetoothClient();
+  client.on('connect',()=>{log('已連線，偵測列印任務：'+(client.getPrintTaskType()||'未知'));
+    document.getElementById('dot').classList.add('on');document.getElementById('printBtn').disabled=false;});
+  client.on('disconnect',()=>{log('已斷線');document.getElementById('dot').classList.remove('on');document.getElementById('printBtn').disabled=true;});
+  client.on('printprogress',e=>log('列印進度 '+e.page+'/'+e.pagesTotal+' '+e.pagePrintProgress+'%'));
+  log('開啟藍牙選擇器，請選 B21…');
+  await client.connect();
+ }catch(e){log('連線失敗：'+e.message);}
+}
+async function printLabel(){
+ if(!client){log('尚未連線');return;}
+ const qty=Math.max(1,Number(document.getElementById('qty').value)||1);
+ const density=Number(document.getElementById('density').value);
+ const taskName=client.getPrintTaskType()||'B21_V1';
+ log('列印任務 '+taskName+'，份數 '+qty);
+ try{
+  const encoded=niimbluelib.ImageEncoder.encodeCanvas(document.getElementById('cv'),niimbluelib.PageColorType.SingleColor,'top');
+  const task=client.protocol.newPrintTask(taskName,{totalPages:qty,statusPollIntervalMs:100,statusTimeoutMs:8000,pageColor:niimbluelib.PageColorType.SingleColor,density});
+  await task.printInit();
+  await task.printPage(encoded,qty);
+  await task.waitForPageFinished();
+  await task.waitForFinished();
+  await task.printEnd();
+  log('列印完成');
+ }catch(e){log('列印失敗：'+e.message);}
+}
+draw();
+</script></body></html>
