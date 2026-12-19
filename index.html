@@ -15,7 +15,7 @@ button:disabled{opacity:.4}button.red{background:#D93A2B}
 .dot{display:inline-block;width:12px;height:12px;border-radius:99px;background:#D93A2B;vertical-align:middle}
 .dot.on{background:#5E8C5A}.note{font-size:13px;color:#6B7A72;line-height:1.7}
 </style></head><body><main>
-<h1><span class="dot" id="dot"></span> 精臣 B21 標籤列印</h1>
+<h1><span class="dot" id="dot"></span> 精臣 B21 標籤列印 v2</h1>
 <p class="note">用 Bluefy 開啟本頁（HTTPS），按連線選 B21。標籤內容改好後按列印，預覽即實際點陣。</p>
 <div class="card">
 <button id="connectBtn" onclick="connectPrinter()">連線 B21</button>
@@ -59,15 +59,27 @@ function f1v(){return document.getElementById('f1').value;}
 async function connectPrinter(){
  try{
   if(typeof niimbluelib==='undefined'){log('函式庫載入失敗，檢查網路後重新整理');return;}
-  if(!niimbluelib.NiimbotBluetoothClient.isAvailable()){log('此瀏覽器不支援 Web Bluetooth，請用 Bluefy 開啟');return;}
+  if(!navigator.bluetooth){log('此瀏覽器不支援 Web Bluetooth，請用 Bluefy 開啟');return;}
+  const SVC='e7810a71-73ae-499d-8c15-faa9aef0c3f2';
+  let device=null;
+  const attempts=[
+   ['廣泛配對（全部裝置）',{acceptAllDevices:true,optionalServices:[SVC]}],
+   ['名稱前綴 B21/NIIMBOT',{filters:[{namePrefix:'B21'},{namePrefix:'NIIMBOT'},{namePrefix:'B1'}],optionalServices:[SVC]}],
+   ['服務 UUID 篩選',{filters:[{services:[SVC]}],optionalServices:[SVC]}]
+  ];
+  for(const [label,opts] of attempts){
+   try{log('嘗試'+label+'，請在清單選 B21…');device=await navigator.bluetooth.requestDevice(opts);break;}
+   catch(e){log(label+'失敗：'+e.name+' '+e.message);if(e.name==='NotFoundError'&&label.includes('廣泛'))log('清單沒選裝置或附近找不到，請確認 B21 開機且未被精臣 App 佔用');}
+  }
+  if(!device){log('三種配對都失敗，請截圖紀錄給我');return;}
+  log('已選裝置：'+(device.name||'(無名稱)')+' id='+device.id);
   client=new niimbluelib.NiimbotBluetoothClient();
   client.on('connect',()=>{log('已連線，偵測列印任務：'+(client.getPrintTaskType()||'未知'));
     document.getElementById('dot').classList.add('on');document.getElementById('printBtn').disabled=false;});
   client.on('disconnect',()=>{log('已斷線');document.getElementById('dot').classList.remove('on');document.getElementById('printBtn').disabled=true;});
   client.on('printprogress',e=>log('列印進度 '+e.page+'/'+e.pagesTotal+' '+e.pagePrintProgress+'%'));
-  log('開啟藍牙選擇器，請選 B21…');
-  await client.connect();
- }catch(e){log('連線失敗：'+e.message);}
+  await client.connect({authorizedDevice:device});
+ }catch(e){log('連線失敗：'+e.name+' '+e.message);}
 }
 async function printLabel(){
  if(!client){log('尚未連線');return;}
